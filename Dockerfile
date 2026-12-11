@@ -15,7 +15,8 @@ RUN apt-get update \
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-COPY main.py teste_audio.py ./
+COPY main.py ./
+COPY src ./src
 
 # A configuração fica num volume para não se perder ao sair do container.
 RUN mkdir -p /data

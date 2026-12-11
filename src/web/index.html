@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<title>Anki TTS</title>
+<link rel="stylesheet" href="/styles.css">
+<script>
+/* Aplica o tema salvo antes de pintar a página, para não piscar. */
+try {
+  if (localStorage.getItem("anki-tts-tema") === "claro") {
+    document.documentElement.dataset.tema = "claro";
+  }
+} catch (e) {}
+</script>
+</head>
+<body>
+
+<header class="topo">
+  <div class="marca">
+    <span class="logo">🎧</span>
+    <div>
+      <h1>Anki TTS</h1>
+      <p>Áudio do Edge-TTS para os cards do Anki</p>
+    </div>
+  </div>
+  <div class="status">
+    <span class="pill" id="pill-anki" title="AnkiConnect">
+      <span class="ponto"></span><span id="txt-anki">Anki: verificando…</span>
+    </span>
+    <span class="pill" id="pill-ffmpeg" title="ffmpeg (necessário só para Cloze)">
+      <span class="ponto"></span><span id="txt-ffmpeg">ffmpeg: …</span>
+    </span>
+    <button id="btn-tema" class="ghost" type="button" aria-pressed="false">
+      ☀️ Tema claro
+    </button>
+    <button id="btn-check" class="ghost" type="button">Verificar</button>
+  </div>
+</header>
+
+<div class="toasts" id="toasts" aria-live="polite"></div>
+
+<main class="grade">
+
+  <section class="cartao">
+    <h2>Voz</h2>
+    <label class="rotulo" for="voz">Nome da voz (VOICE)</label>
+    <div class="linha">
+      <input id="voz" type="text" spellcheck="false" autocomplete="off"
+             placeholder="pt-BR-FranciscaNeural">
+      <button id="btn-vozes" class="secundario" type="button">Listar vozes</button>
+      <button id="btn-previa" class="secundario" type="button">▶ Ouvir prévia</button>
+    </div>
+    <audio id="previa-audio" class="previa" controls preload="none" hidden></audio>
+    <p class="dica" id="previa-status">
+      “Ouvir prévia” gera um áudio de teste com a voz escolhida e toca aqui.
+      Não precisa do Anki nem do pygame.
+    </p>
+    <p class="dica">
+      Ex.: <code>pt-BR-FranciscaNeural</code>. A lista mostra todas as vozes
+      do Edge-TTS, separadas por idioma e sexo.
+    </p>
+  </section>
+
+  <section class="cartao">
+    <h2>Execução</h2>
+    <label class="caixa">
+      <input type="checkbox" id="refazer">
+      <span>Refazer áudios que já existem</span>
+    </label>
+    <div class="linha botoes">
+      <button id="btn-scan" class="secundario" type="button">Analisar cards</button>
+      <button id="btn-run" class="primario" type="button">Gerar áudios</button>
+      <button id="btn-stop" class="perigo" type="button" disabled>Parar</button>
+    </div>
+    <p class="dica" id="resumo-scan">Nenhuma análise feita ainda.</p>
+  </section>
+
+  <section class="cartao largo" id="cartao-modelos" hidden>
+    <h2>Campos por tipo de nota</h2>
+    <p class="dica">Marque o que gerar nesta execução.</p>
+    <div id="modelos" class="modelos"></div>
+  </section>
+
+</main>
+
+<section class="cartao log-cartao">
+  <div class="log-topo">
+    <h2>Log</h2>
+    <span class="dica" id="log-info">aguardando</span>
+    <button id="btn-limpar" class="ghost" type="button">Limpar</button>
+  </div>
+  <div id="log" class="log" role="log" aria-live="polite">
+    <p class="log-vazio">O log aparece aqui.</p>
+  </div>
+</section>
+
+<div id="modal-vozes" class="modal" hidden>
+  <div class="modal-caixa" role="dialog" aria-modal="true" aria-label="Vozes do Edge-TTS">
+    <header class="modal-topo">
+      <h2>Vozes do Edge-TTS</h2>
+      <button id="fechar-vozes" class="icone" type="button" aria-label="Fechar">✕</button>
+    </header>
+
+    <div class="modal-filtros">
+      <input id="busca-voz" type="search" placeholder="Buscar por idioma, país ou nome…"
+             autocomplete="off">
+      <div class="chips" id="chips-sexo">
+        <button class="chip ativo" data-sexo="" type="button">Todos</button>
+        <button class="chip" data-sexo="Female" type="button">Female</button>
+        <button class="chip" data-sexo="Male" type="button">Male</button>
+      </div>
+    </div>
+
+    <div class="lista-vozes" id="lista-vozes">
+      <p class="dica">Carregando vozes…</p>
+    </div>
+
+    <footer class="modal-rodape">
+      <span class="dica" id="voz-atual"></span>
+      <button id="recarregar-vozes" class="ghost" type="button">Atualizar lista</button>
+    </footer>
+  </div>
+</div>
+
+<script src="/app.js"></script>
+</body>
+</html>

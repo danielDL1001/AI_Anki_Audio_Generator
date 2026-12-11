@@ -187,6 +187,35 @@ O nome local do arquivo é `<id da nota>_<campo>.mp3`, por exemplo `123456_front
 
 ---
 
+# 🖥 Interface gráfica
+
+O modo terminal continua igual. Para usar a janela:
+
+```bash
+python main.py --gui
+```
+
+Ela abre sozinha no navegador, em `http://127.0.0.1:8000/`. Deixe a janela do terminal aberta: ela é o servidor. `Ctrl+C` encerra.
+
+A interface tem:
+
+- **Status no topo:** mostra se o AnkiConnect respondeu (Anki aberto) e se o ffmpeg existe.
+- **Voz:** campo `VOICE` para digitar e o botão **Listar vozes**, que busca a lista do Edge-TTS e mostra cada voz com a bandeira do país, o idioma e o sexo (`Female` / `Male`). Dá para buscar e filtrar.
+- **Ouvir prévia:** gera um áudio de teste com a voz do campo e toca no próprio navegador. Não precisa do Anki nem do `pygame`. A frase de teste muda com o idioma da voz (ex.: português para `pt-*`).
+- **Tema claro / escuro:** o botão no topo troca o tema. A escolha fica salva no navegador.
+- **Analisar cards:** lê as notas com a tag `audio` e lista os campos de cada tipo de nota. Você marca o que gerar.
+- **Gerar áudios / Parar:** roda o mesmo processo do terminal, com a opção de refazer áudios existentes.
+- **Log:** mostra cada card e cada campo sendo feito, igual ao terminal.
+- **Avisos:** todo erro ou aviso aparece em um cartão no canto, com o motivo e o que fazer. Exemplos: Anki fechado, ffmpeg ausente, nenhum card com a tag `audio`, campo faltando, falha da voz.
+
+A interface é uma página local e só usa a biblioteca padrão do Python (sem tkinter), então funciona no Windows, Linux, macOS e no Termux. Variáveis: `GUI_HOST` (padrão `127.0.0.1`), `GUI_PORT` (padrão `8000`) e `GUI_NO_BROWSER=1` para não abrir o navegador.
+
+No Termux, abra o link no navegador do celular. A voz é salva em `~/.anki_tts_gui.json`.
+
+> O botão **Ouvir prévia** substituiu o antigo `teste_audio.py`. O arquivo foi removido: a mesma ideia agora fica na interface, e o áudio toca no navegador.
+
+---
+
 # 🧮 Fórmulas MathJax/LaTeX
 
 Fórmulas como `\( ... \)` e `\[ ... \]` (e `[$] ... [/$]`) viram uma frase em português: limites, frações, raízes, potências, integrais, somatórios, derivadas e símbolos comuns.

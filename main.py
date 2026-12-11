@@ -1427,8 +1427,18 @@ def executar_testes_latex():
     return falhas == 0
 
 
-if "--testar-latex" in sys.argv:
+# Os testes e a interface gráfica só rodam quando o arquivo é o programa
+# principal. Sem esta checagem, importar o main.py pela interface (que o
+# usa como biblioteca) executaria os argumentos de novo.
+if __name__ == "__main__" and "--testar-latex" in sys.argv:
     sys.exit(0 if executar_testes_latex() else 1)
+
+# Interface gráfica (janela no navegador). O modo terminal continua
+# sendo o padrão quando o programa é chamado sem argumentos.
+if __name__ == "__main__" and "--gui" in sys.argv:
+    from src.gui import main as abrir_interface
+
+    sys.exit(abrir_interface())
 
 
 # =========================
