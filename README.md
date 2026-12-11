@@ -30,7 +30,27 @@ A implementação do código, a estrutura do projeto e parte da documentação f
 
 ---
 
-# 🔧 Instalação (Linux/macOS)
+# ⚡ Instalação automática
+
+O arquivo `instalar.py` vê o sistema, cria o ambiente virtual, instala as bibliotecas do `requirements.txt` e instala o ffmpeg. No Termux ele também baixa o AnkiconnectAndroid e abre o instalador.
+
+```bash
+# Linux, macOS e Termux
+sh instalar.sh
+```
+
+```bat
+rem Windows
+instalar.bat
+```
+
+Para ver o que ele faria sem instalar nada: `python3 instalar.py --simular`. Para pular uma parte: `--sem-ffmpeg` ou `--sem-ankiconnect`.
+
+> O Python precisa existir antes. No Termux: `pkg install python`. No Windows: `winget install Python.Python.3.12`. O instalador cria o resto sozinho e pede a senha do sistema quando precisa de `sudo`.
+
+---
+
+# 🔧 Instalação manual (Linux/macOS)
 
 ```bash
 git clone https://github.com/danielDL1001/AI_Anki_Audio_Generator.git
@@ -341,20 +361,22 @@ Dá para usar com **AnkiDroid** no celular, mas não é o mesmo caminho do compu
 1. **Instalar os apps:** AnkiDroid e AnkiconnectAndroid (APK das *Releases* do projeto ou do repositório IzzyOnDroid). Abra o AnkiconnectAndroid, aceite as permissões e toque em *start service*. Mantenha os dois apps abertos. O Android pode bloquear o APK pelo Play Protect; é preciso permitir a instalação.
 2. **Criar os campos de áudio uma vez.** O AnkiconnectAndroid **não cria campos** (`modelFieldAdd` não existe). No AnkiDroid: abra uma nota → Editar → três pontos → *Gerenciar tipos de nota* → escolha o tipo → *Campos* → *Adicionar campo*. Crie `FrontAudio`, `BackAudio` e `ExampleAudio` no `Basic_audio`, e `TextAudio` e `ExtraAudio` no `Cloze_audio` (ou os nomes que você configurar).
 3. **Pôr os campos no template**, no editor de cartões do AnkiDroid, senão o som não toca.
-4. **Termux:** instale Python e ffmpeg, depois as bibliotecas:
+4. **Termux:** instale o Python e rode o instalador. Ele cria o ambiente, instala o ffmpeg e baixa o AnkiconnectAndroid:
 
 ```bash
 pkg update
-pkg install python ffmpeg git
-git clone https://github.com/danielDL1001/AI_Anki_Audio_Generator.git
+pkg install python git
+git clone -b freebuff https://github.com/danielDL1001/AI_Anki_Audio_Generator.git
 cd AI_Anki_Audio_Generator
-pip install -r requirements.txt
+sh instalar.sh
 ```
+
+Antes de rodar o instalador, dê ao Termux a permissão *Instalar apps desconhecidos* (Configurações → Apps → Acesso especial). Sem essa permissão, o Android bloqueia o APK.
 
 5. **Rodar:**
 
 ```bash
-ANKICONNECT_URL=http://127.0.0.1:8765 python main.py
+ANKICONNECT_URL=http://127.0.0.1:8765 .venv/bin/python main.py
 ```
 
 `127.0.0.1:8765` já é o padrão, então `python main.py` também funciona. Use `ANKICONNECT_URL` se o app estiver em outra porta.
