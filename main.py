@@ -168,23 +168,50 @@ def salvar_config(config):
 
 ANKICONNECT_URL = os.environ.get("ANKICONNECT_URL", "http://localhost:8765")
 
+# O AnkiconnectAndroid (aplicativo não oficial para Android) implementa só
+# um subconjunto das ações do AnkiConnect: não existe modelFieldAdd. Esta
+# flag evita avisar o mesmo problema em toda nota.
+MODELFIELDADD_INDISPONIVEL = False
+
+
 def invoke(action, **params):
     try:
         resposta = requests.post(
             ANKICONNECT_URL,
             json={"action": action, "version": 6, "params": params},
-            timeout=30,
+            timeout=60,
         )
-        return resposta.json()
     except requests.exceptions.ConnectionError:
-        print("\nERRO: não consegui conectar ao AnkiConnect. O Anki está aberto?")
+        print("\nERRO: não consegui conectar ao AnkiConnect em " f"{ANKICONNECT_URL}.")
+        print("Confira se o Anki ou o AnkiconnectAndroid está aberto e se o endereço está certo.")
+        print("Para mudar o endereço: ANKICONNECT_URL=http://127.0.0.1:8765 python main.py\n")
+        sys.exit(1)
+    except requests.exceptions.RequestException as e:
+        print(f"\nERRO: falha na conexão com o AnkiConnect ({type(e).__name__}: {e}).")
+        sys.exit(1)
+
+    try:
+        return resposta.json()
+    except ValueError:
+        # Ações não implementadas (por exemplo no AnkiconnectAndroid) podem
+        # devolver uma página HTML em vez de JSON.
+        print(
+            f"\nERRO: o AnkiConnect devolveu uma resposta inválida na ação "
+            f"'{action}' (HTTP {resposta.status_code}).\n"
+            f"Endereço usado: {ANKICONNECT_URL}"
+        )
         sys.exit(1)
 
 
 def enviar_midia_ao_anki(nome_audio, caminho_audio):
     """Envia o MP3 para a pasta de mídia do Anki (via AnkiConnect, em
     base64 -- funciona também dentro do Docker/.exe, onde o Anki não
-    enxerga o caminho do arquivo). Devolve True se o Anki confirmou."""
+    enxerga o caminho do arquivo).
+
+    Devolve o nome do arquivo como o Anki o salvou, ou None se falhou.
+    O nome pode ser diferente do enviado: o AnkiconnectAndroid acrescenta
+    um número aleatório ao fim (ex.: 123_frontaudio_456789.mp3), e é esse
+    nome que precisa ir para o campo [sound:...]."""
 
     with open(caminho_audio, "rb") as f:
         audio_b64 = base64.b64encode(f.read()).decode("utf-8")
@@ -193,9 +220,9 @@ def enviar_midia_ao_anki(nome_audio, caminho_audio):
 
     if resp.get("error"):
         print(f"Falha ao salvar mídia no Anki: {resp['error']}")
-        return False
+        return None
 
-    return True
+    return resp.get("result") or nome_audio
 
 
 def obter_campos_modelo(model_name):
@@ -208,27 +235,57 @@ def obter_campos_modelo(model_name):
     return resposta.get("result") or []
 
 
+def avisar_campo_faltando(model_name, campo):
+    print(f"\nAVISO: o tipo de nota '{model_name}' não tem o campo '{campo}'.")
+    print("O AnkiconnectAndroid não sabe criar campos. Crie este campo uma vez,")
+    print("à mão, e rode o script de novo. Ele passa a usar o campo existente.\n")
+    print("No AnkiDroid:")
+    print(f"  1. Abra uma nota do tipo '{model_name}' e toque em Editar.")
+    print("  2. Toque nos três pontos -> Gerenciar tipos de nota")
+    print(f"     -> '{model_name}' -> Campos -> Adicionar campo.")
+    print(f"  3. Digite exatamente '{campo}' e salve.\n")
+    print("No Anki do computador:")
+    print(
+        f"  Ferramentas -> Gerenciar Tipos de Nota -> {model_name} -> "
+        f"Campos -> Adicionar -> '{campo}'"
+    )
+    print("\nO campo de áudio também precisa aparecer no template do card,")
+    print("senão o som não toca (veja o README).\n")
+
+
 def garantir_campo_no_modelo(model_name, campo):
     """Garante que `campo` existe no tipo de nota no Anki, criando-o
-    automaticamente (via AnkiConnect) se ainda não existir. Isso evita
-    ter que criar campos manualmente em Ferramentas -> Gerenciar Tipos
-    de Nota toda vez que se configura um novo destino de áudio."""
+    automaticamente (via AnkiConnect) se ainda não existir.
+
+    O AnkiconnectAndroid (celular) não implementa modelFieldAdd. Nesse
+    caso, avisa em português o que fazer e devolve False sem quebrar o
+    script; quando o campo já existe, segue normalmente."""
+
+    global MODELFIELDADD_INDISPONIVEL
 
     if campo in obter_campos_modelo(model_name):
         return True
 
-    resposta = invoke("modelFieldAdd", modelName=model_name, fieldName=campo, index=0)
-
-    if resposta.get("error"):
-        print(f"Não foi possível criar o campo '{campo}' automaticamente: {resposta['error']}")
-        print(
-            f"Crie manualmente em: Ferramentas -> Gerenciar Tipos de Nota -> "
-            f"{model_name} -> Campos -> Adicionar -> '{campo}'"
-        )
+    if MODELFIELDADD_INDISPONIVEL:
+        avisar_campo_faltando(model_name, campo)
         return False
 
-    print(f"Campo '{campo}' criado automaticamente no tipo de nota '{model_name}'.")
-    return True
+    resposta = invoke("modelFieldAdd", modelName=model_name, fieldName=campo, index=0)
+
+    erro = resposta.get("error")
+
+    # Confere no Anki em vez de confiar só na resposta: se o campo passou a
+    # existir, deu certo, mesmo que a resposta tenha vindo estranha.
+    if campo in obter_campos_modelo(model_name):
+        print(f"Campo '{campo}' criado automaticamente no tipo de nota '{model_name}'.")
+        return True
+
+    if erro:
+        print(f"Não foi possível criar o campo '{campo}' automaticamente: {erro}")
+
+    MODELFIELDADD_INDISPONIVEL = True
+    avisar_campo_faltando(model_name, campo)
+    return False
 
 
 # =========================
@@ -1901,14 +1958,12 @@ O que deseja fazer?
             # arquivos antigos do Basic_audio: 123456_Frente.mp3 etc.)
             label = campo_destino[5:] if campo_destino.startswith("Audio") else campo_destino
 
-            nome_audio = f"{note_id}_{label.lower()}.mp3"
+            nome_local = f"{note_id}_{label.lower()}.mp3"
 
             caminho_audio = os.path.join(
                 TEMP_DIR,
-                nome_audio
+                nome_local
             )
-
-            audio_tag = f"[sound:{nome_audio}]"
 
             campo_existente = note["fields"].get(campo_destino, {}).get("value", "")
 
@@ -1931,7 +1986,7 @@ O que deseja fazer?
 
                 if not REFAZER_AUDIOS:
 
-                    print(f"Áudio já existe -> {nome_audio}")
+                    print(f"Áudio já existe -> {nome_local}")
 
                     campo_existente = ""
 
@@ -1941,8 +1996,12 @@ O que deseja fazer?
                     # o MP3 está no cache local, mas isso não garante que o
                     # Anki o tenha (envio anterior pode ter falhado, perfil
                     # trocado, mídia apagada): reenvia (é idempotente)
-                    if not enviar_midia_ao_anki(nome_audio, caminho_audio):
+                    nome_salvo = enviar_midia_ao_anki(nome_local, caminho_audio)
+
+                    if not nome_salvo:
                         continue
+
+                    audio_tag = f"[sound:{nome_salvo}]"
 
                     if audio_tag not in campo_existente:
 
@@ -1964,7 +2023,7 @@ O que deseja fazer?
 
                 else:
 
-                    print(f"Refazendo áudio -> {nome_audio}")
+                    print(f"Refazendo áudio -> {nome_local}")
 
                     try:
                         os.remove(caminho_audio)
@@ -2000,8 +2059,12 @@ O que deseja fazer?
 
             if sucesso:
 
-                if not enviar_midia_ao_anki(nome_audio, caminho_audio):
+                nome_salvo = enviar_midia_ao_anki(nome_local, caminho_audio)
+
+                if not nome_salvo:
                     continue
+
+                audio_tag = f"[sound:{nome_salvo}]"
 
             else:
 
@@ -2024,7 +2087,7 @@ O que deseja fazer?
                 }
             )
 
-            print(f"OK -> {nome_audio}")
+            print(f"OK -> {nome_salvo}")
 
     print("\nFINALIZADO")
 

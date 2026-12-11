@@ -1,10 +1,11 @@
 import asyncio
 import edge_tts
-import pygame
 import tempfile
 import os
 
-texto = "Esse é um áudio teste em português brasileiro." # Texto teste para gerar o áudio
+texto = "Esse é um áudio teste em português brasileiro."  # Texto teste para gerar o áudio
+VOICE = os.environ.get("VOICE", "pt-BR-FranciscaNeural")  # Aqui pode alterar para outra voz disponível
+
 
 async def falar():
     # Cria arquivo temporário
@@ -14,10 +15,18 @@ async def falar():
     # Gera voz
     communicate = edge_tts.Communicate(
         text=texto,
-        voice="pt-BR-FranciscaNeural" # Aqui pode alterar para outra voz disponível
+        voice=VOICE
     )
 
     await communicate.save(caminho)
+
+    try:
+        import pygame
+    except ImportError:
+        # Sem pygame (comum no Termux) o áudio não é tocado, mas fica salvo.
+        print("pygame não instalado; nada foi tocado.")
+        print(f"Áudio salvo em: {caminho}")
+        return
 
     # Inicializa player
     pygame.mixer.init()
@@ -30,5 +39,6 @@ async def falar():
 
     # Remove arquivo temporário
     os.remove(caminho)
+
 
 asyncio.run(falar())
