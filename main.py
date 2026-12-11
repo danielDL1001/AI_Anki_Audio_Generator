@@ -7,6 +7,8 @@ import html
 import base64
 import shutil
 import sys
+import threading
+import queue
 
 try:
     from pydub import AudioSegment
@@ -1570,7 +1572,7 @@ async def gerar_audio_segmentado(segmentos, arquivo_final):
 # MENU INICIAL
 # =========================
 
-def main():
+def main(mode=None):
 
     config = carregar_config()
 
@@ -1583,20 +1585,29 @@ def main():
     print("ANKI TTS")
     print("=" * 60)
 
-    print("""
+    if mode is None:
+        print("""
 1 - Gerar áudios
 2 - Configurar tipos de nota / campos (adicionar, editar ou remover)
 """)
 
-    opcao_inicial = input("Escolha: ").strip()
+        opcao_inicial = input("Escolha: ").strip()
 
-    if opcao_inicial == "2":
+        if opcao_inicial == "2":
+            mode = "configurar"
+        elif opcao_inicial == "1":
+            mode = "gerar"
+        else:
+            print("Opção inválida.")
+            return
+
+    if mode == "configurar":
 
         tipos_disponiveis = invoke("modelNames").get("result") or []
 
         if not tipos_disponiveis:
             print("Não foi possível listar os tipos de nota do Anki (AnkiConnect está aberto?).")
-            sys.exit(1)
+            return
 
         print("\nTipos de nota disponíveis no Anki:")
         model_name = escolher_da_lista(tipos_disponiveis, "Qual tipo de nota deseja configurar? ")
@@ -1605,11 +1616,7 @@ def main():
             configurar_note_type_interativamente(model_name, config)
 
         print("\nConfiguração salva. Rode o script novamente para gerar os áudios.")
-        sys.exit(0)
-
-    elif opcao_inicial != "1":
-        print("Opção inválida.")
-        sys.exit(1)
+        return
 
     # =========================
     # PEGAR NOTES
@@ -1654,7 +1661,7 @@ audio
 tag:audio
 """)
 
-        sys.exit(1)
+        return
 
     # =========================
     # AGRUPAR POR TIPO DE NOTA E ESCOLHER CAMPOS
@@ -1717,7 +1724,7 @@ tag:audio
 
     if not infos_processaveis:
         print("\nNenhuma nota processável encontrada. Encerrando.")
-        sys.exit(0)
+        return
 
     TOTAL = len(infos_processaveis)
 
@@ -2029,14 +2036,141 @@ O que deseja fazer?
     print("\nFINALIZADO")
 
 
-if __name__ == "__main__":
+def launch_gui(configurar=False, gerar=False):
+    """Interface gráfica (Tkinter) com botões 'Gerar áudios' e
+    'Configurar cartão'. Roda os fluxos existentes em uma thread
+    separada, redirecionando a entrada/saída para a janela."""
+
     try:
-        main()
-    finally:
-        # Ao abrir o .exe com dois cliques, a janela fecharia na hora e a
-        # pessoa não leria o resultado (nem os erros). Só no executável:
-        if getattr(sys, "frozen", False):
+        import tkinter as tk
+        from tkinter import scrolledtext
+    except Exception as e:
+        print(f"Interface gráfica indisponível: {e}")
+        main(mode="configurar" if configurar else ("gerar" if gerar else None))
+        return
+
+    root = tk.Tk()
+    root.title("Anki Audio Generator")
+    root.geometry("760x520")
+
+    frame = tk.Frame(root)
+    frame.pack(fill=tk.BOTH, expand=True)
+
+    output_text = scrolledtext.ScrolledText(frame, wrap=tk.WORD, state=tk.DISABLED)
+    output_text.pack(fill=tk.BOTH, expand=True)
+
+    entry = tk.Entry(frame)
+    entry.pack(fill=tk.X)
+
+    input_queue = queue.Queue()
+    output_queue = queue.Queue()
+
+    class Console:
+        def write(self, s):
+            output_queue.put(s)
+
+        def flush(self):
+            pass
+
+        def readline(self):
+            return input_queue.get() + "\n"
+
+    console = Console()
+
+    def submit(event=None):
+        valor = entry.get()
+        entry.delete(0, tk.END)
+        output_queue.put(valor + "\n")
+        input_queue.put(valor)
+
+    entry.bind("<Return>", submit)
+
+    def poll():
+        try:
+            while True:
+                dado = output_queue.get_nowait()
+                output_text.config(state=tk.NORMAL)
+                output_text.insert(tk.END, dado)
+                output_text.see(tk.END)
+                output_text.config(state=tk.DISABLED)
+        except queue.Empty:
+            pass
+        root.after(100, poll)
+
+    poll()
+
+    def run_mode(mode):
+        def worker():
+            saida_antiga, entrada_antiga = sys.stdout, sys.stdin
+            sys.stdout = console
+            sys.stdin = console
             try:
-                input("\nPressione Enter para fechar...")
-            except (EOFError, KeyboardInterrupt):
+                main(mode=mode)
+            except SystemExit:
                 pass
+            except Exception as e:
+                print(f"\nERRO: {e}")
+            finally:
+                sys.stdout = saida_antiga
+                sys.stdin = entrada_antiga
+                print("\n--- Fim ---")
+
+        threading.Thread(target=worker, daemon=True).start()
+
+    btn_frame = tk.Frame(root)
+    btn_frame.pack(fill=tk.X)
+
+    tk.Button(btn_frame, text="Gerar áudios", command=lambda: run_mode("gerar")).pack(side=tk.LEFT, padx=5, pady=5)
+    tk.Button(btn_frame, text="Configurar cartão", command=lambda: run_mode("configurar")).pack(side=tk.LEFT, padx=5, pady=5)
+
+    if configurar:
+        root.after(200, lambda: run_mode("configurar"))
+    elif gerar:
+        root.after(200, lambda: run_mode("gerar"))
+
+    root.mainloop()
+
+
+if __name__ == "__main__":
+    import argparse
+
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--cli", action="store_true", help="Modo terminal (sem interface gráfica)")
+    parser.add_argument("--gui", action="store_true", help="Forçar interface gráfica")
+    parser.add_argument("--configurar", action="store_true", help="Abrir direto na configuração de cartão")
+    parser.add_argument("--gerar", action="store_true", help="Abrir direto na geração de áudios")
+    args = parser.parse_args()
+
+    usar_gui = False
+
+    if args.gui:
+        usar_gui = True
+    elif args.cli:
+        usar_gui = False
+    elif os.environ.get("CLI"):
+        usar_gui = False
+    else:
+        try:
+            import tkinter as tk
+            teste = tk.Tk()
+            teste.destroy()
+            usar_gui = True
+        except Exception:
+            usar_gui = False
+
+    if usar_gui:
+        launch_gui(configurar=args.configurar, gerar=args.gerar)
+    else:
+        mode = None
+        if args.configurar:
+            mode = "configurar"
+        if args.gerar:
+            mode = "gerar"
+        try:
+            main(mode=mode)
+        finally:
+            if getattr(sys, "frozen", False):
+                try:
+                    input("\nPressione Enter para fechar...")
+                except (EOFError, KeyboardInterrupt):
+                    pass

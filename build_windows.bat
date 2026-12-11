@@ -50,7 +50,7 @@ if not defined EXTRA (
 
 echo.
 echo Gerando executavel...
-pyinstaller --clean --noconfirm --onefile --console --name Anki_Audio_Generator %EXTRA% main.py
+pyinstaller --clean --noconfirm --onefile --console --name Anki_Audio_Generator --hidden-import tkinter --hidden-import tkinter.scrolledtext --hidden-import tkinter.ttk %EXTRA% main.py
 if errorlevel 1 (
     echo.
     echo Erro ao gerar executavel.
