@@ -1,0 +1,37 @@
+# Gera o .exe do Windows sem precisar de um Windows: PyInstaller rodando
+# sob Wine, tudo dentro do container. O ffmpeg e o ffprobe do Windows vão
+# embutidos no executável.
+#
+# Uso:
+#   docker build -f Dockerfile.windows -t anki-audio-exe .
+#   docker run --rm -v "$PWD:/src" anki-audio-exe
+#   # resultado: dist/Anki_Audio_Generator.exe
+
+# --- Etapa 1: baixar e conferir o ffmpeg para Windows ---
+FROM debian:bookworm-slim AS ffmpeg-win
+
+ARG FFMPEG_VERSION=9.0.2
+ARG FFMPEG_SHA256=60f467265b1e312373dbcd92200c2618a74850f98d3d078e94296bb3fa2047ba
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends curl unzip ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN curl -fsSL \
+        "https://www.gyan.dev/ffmpeg/builds/packages/ffmpeg-${FFMPEG_VERSION}-essentials_build.zip" \
+        -o /tmp/ffmpeg.zip \
+    && echo "${FFMPEG_SHA256}  /tmp/ffmpeg.zip" | sha256sum -c - \
+    && mkdir -p /out \
+    && unzip -q -j /tmp/ffmpeg.zip '*/bin/ffmpeg.exe' '*/bin/ffprobe.exe' -d /out \
+    && rm /tmp/ffmpeg.zip \
+    && ls -l /out
+
+# --- Etapa 2: Python + PyInstaller para Windows (Wine) ---
+FROM tobix/pywine:3.12
+
+COPY --from=ffmpeg-win /out/ffmpeg.exe /opt/ffmpeg-win/ffmpeg.exe
+COPY --from=ffmpeg-win /out/ffprobe.exe /opt/ffmpeg-win/ffprobe.exe
+
+WORKDIR /src
+
+CMD ["/bin/sh", "/src/build_exe_windows.sh"]

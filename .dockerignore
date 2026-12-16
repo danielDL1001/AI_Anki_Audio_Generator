@@ -1,5 +1,6 @@
 .git
 .gitignore
+.github
 
 .venv
 venv
@@ -12,6 +13,10 @@ __pycache__
 
 .idea
 .vscode
+
+build
+dist
+*.spec
 
 *.mp3
 *.wav
